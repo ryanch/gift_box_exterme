@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "author": "Anonymous maker",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": -76.8, "left": 43.24, "attrs": {} },
+    {
+      "type": "wokwi-led-ring",
+      "id": "ring1",
+      "top": -296.96,
+      "left": 20.39,
+      "attrs": { "pixels": "16" }
+    },
+    {
+      "type": "wokwi-led-ring",
+      "id": "ring2",
+      "top": -47.36,
+      "left": -229.21,
+      "attrs": { "pixels": "16" }
+    },
+    {
+      "type": "wokwi-led-ring",
+      "id": "ring3",
+      "top": -56.96,
+      "left": 433.19,
+      "attrs": { "pixels": "16" }
+    },
+    {
+      "type": "wokwi-led-ring",
+      "id": "ring4",
+      "top": 240.64,
+      "left": 29.99,
+      "attrs": { "pixels": "16" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "ring1:GND", "esp:GND.2", "black", [ "v57.6", "h-124.8", "v-211.2" ] ],
+    [ "ring4:GND", "esp:GND.1", "black", [ "v9.6", "h-124.8", "v-316.8" ] ],
+    [ "ring2:GND", "esp:GND.1", "black", [ "v86.4", "h134.4", "v-115.2" ] ],
+    [ "ring3:GND", "esp:GND.1", "black", [ "v19.2", "h-124.8", "v182.4" ] ],
+    [ "ring2:VCC", "esp:5V", "red", [ "v0" ] ],
+    [ "ring3:VCC", "esp:5V", "red", [ "v38.4", "h-115.2", "v211.2", "h9.6" ] ],
+    [ "ring1:VCC", "esp:5V", "red", [ "v67.2", "h-355.2", "v-57.6" ] ],
+    [ "ring4:VCC", "esp:5V", "red", [ "v48", "h-124.8", "v-316.8", "h9.6" ] ],
+    [ "ring2:DIN", "esp:14", "green", [ "v9.6", "h96", "v-57.6" ] ],
+    [ "ring3:DIN", "esp:27", "green", [ "v28.8", "h-96", "v144" ] ],
+    [ "ring1:DIN", "esp:26", "green", [ "v86.4", "h-326.4", "v-153.6" ] ],
+    [ "ring4:DIN", "esp:25", "green", [ "v28.8", "h-115.2", "v-201.6", "h9.6", "v-192" ] ]
+  ],
+  "dependencies": {}
+}
