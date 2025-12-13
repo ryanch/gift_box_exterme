@@ -33,6 +33,11 @@ The project includes Wokwi simulation support configured in `wokwi.toml`. The si
 - **GPIO 32**: YX5300 RX pin (receives from ESP32 TX - Serial2 TX)
 - **GPIO 33**: YX5300 TX pin (sends to ESP32 RX - Serial2 RX)
 
+**Lid Switch**:
+- **GPIO 13**: Lid switch input (INPUT_PULLUP mode, active LOW)
+  - Lid closed (switch open) = HIGH = music/LEDs stopped
+  - Lid open (switch connects to GND) = LOW = music/LEDs playing
+
 **LED Configuration**: Currently configured for 8 LEDs per ring (`LEDS_PER_RING = 8`), though hardware supports 16 LEDs per ring. The Wokwi simulation uses 16-LED rings, but code uses only 8.
 
 ### Dependencies
@@ -42,7 +47,13 @@ From `platformio.ini`:
 
 ## Animation Sequence Requirements
 
-The program prioritizes audio playback first, then LED animations, both starting as quickly as possible after boot. Audio track plays 3 times, while LED animation loops indefinitely.
+The program is controlled by a lid switch on GPIO 13. When the lid is opened (switch closed to GND), audio and LED animations start immediately. When closed, both stop and reset.
+
+**Playback Behavior**:
+- **Lid closed**: System initialized but waiting; no audio or LEDs
+- **Lid opens**: Audio plays 3 times, LEDs loop indefinitely
+- **Lid closes during playback**: Immediate stop; audio counter resets to 0
+- **Lid reopens**: Fresh restart (audio from play 1, LEDs from Step 1)
 
 ### 4-Step LED Animation Loop (from test/README.md)
 
@@ -74,17 +85,27 @@ The application leverages ESP32's dual-core architecture using FreeRTOS tasks:
 
 **Core 0 (Protocol CPU)** - Audio Task:
 - Initializes Serial2 (9600 baud) for YX5300 MP3 module communication
-- Manages audio playback (plays track 1 three times)
+- Polls lid switch state via `checkLidSwitch()` every 10ms
+- When lid opens: starts audio playback (plays track 1 three times)
+- When lid closes: immediately stops playback via `mp3.playStop()`, resets counter
 - Monitors MD_YX5300 status messages for track completion
-- Runs independently with 10ms task delay
 
 **Core 1 (Application CPU)** - LED Task:
 - Initializes all 4 NeoPixel LED rings
-- Executes the 4-step animation state machine
-- Continuously updates LED patterns based on animation step timing
-- Runs independently with 10ms task delay
+- Polls lid switch state via `checkLidSwitch()` every 10ms
+- When lid opens: starts 4-step animation state machine from Step 1
+- When lid closes: immediately clears all LEDs, resets animation state
+- Updates LED patterns based on animation step timing when lid is open
 
 **Main Loop**: Empty except for 1-second watchdog delay; FreeRTOS scheduler handles all execution.
+
+### Lid Switch Control Mechanism
+Both tasks use **polling-based approach** to monitor lid state:
+- `checkLidSwitch()` reads GPIO 13 and updates global `isLidOpen` flag
+- 50ms debouncing prevents false triggers from mechanical switch bounce
+- Both tasks call `checkLidSwitch()` every 10ms in their main loops and wait loops
+- Response latency: ~10-110ms (adequate for physical lid opening)
+- Tasks block in wait loops when lid is closed, resuming when opened
 
 ### Animation State Machine
 The LED animation is managed via an `AnimationStep` enum with timing-driven state transitions:
