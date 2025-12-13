@@ -56,7 +56,7 @@ enum AnimationStep {
   STEP4_SIDE_ALT
 };
 
-AnimationStep currentStep = STEP1_ALTERNATING;
+AnimationStep currentStep = STEP2_WALK;  // Skip STEP1_ALTERNATING
 unsigned long stepStartTime = 0;
 unsigned long lastUpdateTime = 0;
 uint8_t subStepIndex = 0;
@@ -218,10 +218,10 @@ void updateAnimation() {
   unsigned long stepElapsed = currentTime - stepStartTime;
 
   switch (currentStep) {
-    case STEP1_ALTERNATING:
-      updateStep1(stepElapsed);
-      if (stepElapsed >= 5000) transitionToStep(STEP2_WALK);
-      break;
+    // case STEP1_ALTERNATING:  // DISABLED - Skip alternating mode
+    //   updateStep1(stepElapsed);
+    //   if (stepElapsed >= 5000) transitionToStep(STEP2_WALK);
+    //   break;
 
     case STEP2_WALK:
       updateStep2(stepElapsed);
@@ -235,7 +235,7 @@ void updateAnimation() {
 
     case STEP4_SIDE_ALT:
       updateStep4(stepElapsed);
-      if (stepElapsed >= 10000) transitionToStep(STEP1_ALTERNATING);
+      if (stepElapsed >= 10000) transitionToStep(STEP2_WALK);  // Loop back to STEP2
       break;
   }
 }
@@ -290,7 +290,7 @@ void resetAudioState() {
  */
 void resetLEDState() {
   clearAllRings();
-  currentStep = STEP1_ALTERNATING;
+  currentStep = STEP2_WALK;  // Skip STEP1_ALTERNATING
   stepStartTime = millis();
   subStepIndex = 0;
   Serial.println("[LED] State reset - animation cleared");
@@ -311,10 +311,10 @@ void startAudioPlayback() {
  * Starts LED animation from Step 1.
  */
 void startLEDAnimation() {
-  currentStep = STEP1_ALTERNATING;
+  currentStep = STEP2_WALK;  // Skip STEP1_ALTERNATING
   stepStartTime = millis();
   subStepIndex = 0;
-  Serial.println("[LED] Animation started from Step 1");
+  Serial.println("[LED] Animation started from Step 2 (Walk)");
 }
 
 // ============================================================================
@@ -448,7 +448,7 @@ void ledTask(void *parameter) {
 
 void setup() {
   // Initialize serial monitor for debugging
-  Serial.begin(115200);
+  Serial.begin(9600);
   delay(100);
   Serial.println("\n\n=================================");
   Serial.println("Gift Box Starting (Dual-Core)...");
