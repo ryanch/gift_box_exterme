@@ -13,6 +13,7 @@
 #define FRONT_LED_PIN 25
 #define AUDIO_RX_PIN 32
 #define AUDIO_TX_PIN 33
+#define LID_SWITCH_PIN 13
 
 // LED Configuration
 #define LEDS_PER_RING 8
@@ -63,6 +64,11 @@ uint8_t subStepIndex = 0;
 // Audio state
 uint8_t audioPlayCount = 0;
 bool audioInitialized = false;
+
+// Lid switch state
+volatile bool isLidOpen = false;
+const unsigned long DEBOUNCE_DELAY = 50;  // 50ms debounce
+unsigned long lastSwitchDebounceTime = 0;
 
 // ============================================================================
 // LED HELPER FUNCTIONS
@@ -235,6 +241,83 @@ void updateAnimation() {
 }
 
 // ============================================================================
+// LID SWITCH MANAGEMENT
+// ============================================================================
+
+/**
+ * Reads and debounces the lid switch state.
+ * Returns true if state has changed (edge detected).
+ * Updates the global isLidOpen variable.
+ */
+bool checkLidSwitch() {
+  static bool rawState = false;
+  static bool lastDebouncedState = false;
+
+  bool currentRawState = (digitalRead(LID_SWITCH_PIN) == LOW); // LOW = open
+
+  // If raw state changed, reset debounce timer
+  if (currentRawState != rawState) {
+    lastSwitchDebounceTime = millis();
+    rawState = currentRawState;
+  }
+
+  // Check if debounce period has elapsed
+  if ((millis() - lastSwitchDebounceTime) > DEBOUNCE_DELAY) {
+    // State is stable, check if it changed
+    if (rawState != lastDebouncedState) {
+      lastDebouncedState = rawState;
+      isLidOpen = rawState;
+      return true; // State changed
+    }
+  }
+
+  return false; // No state change
+}
+
+/**
+ * Resets audio state to initial conditions.
+ * Stops playback and resets play counter.
+ */
+void resetAudioState() {
+  mp3.playStop();
+  audioPlayCount = 0;
+  Serial.println("[Audio] State reset - playback stopped");
+}
+
+/**
+ * Resets LED animation to initial conditions.
+ * Clears all rings and restarts from Step 1.
+ */
+void resetLEDState() {
+  clearAllRings();
+  currentStep = STEP1_ALTERNATING;
+  stepStartTime = millis();
+  subStepIndex = 0;
+  Serial.println("[LED] State reset - animation cleared");
+}
+
+/**
+ * Starts audio playback from the beginning.
+ */
+void startAudioPlayback() {
+  if (audioInitialized) {
+    mp3.playTrack(1);
+    audioPlayCount = 1;
+    Serial.println("[Audio] Started - Play count: 1/3");
+  }
+}
+
+/**
+ * Starts LED animation from Step 1.
+ */
+void startLEDAnimation() {
+  currentStep = STEP1_ALTERNATING;
+  stepStartTime = millis();
+  subStepIndex = 0;
+  Serial.println("[LED] Animation started from Step 1");
+}
+
+// ============================================================================
 // FREERTOS TASKS
 // ============================================================================
 
@@ -251,27 +334,55 @@ void audioTask(void *parameter) {
   // Set volume (0-30)
   mp3.volume(25);
 
-  // Start first playback
-  mp3.playTrack(1);
-  audioPlayCount = 1;
   audioInitialized = true;
+  Serial.println("[Core 0] Audio initialized (waiting for lid open)");
 
-  Serial.println("[Core 0] Audio started - Play count: 1/3");
+  // Wait for lid to open before starting playback
+  while (!isLidOpen) {
+    checkLidSwitch();
+    vTaskDelay(10 / portTICK_PERIOD_MS);
+  }
+
+  // Lid is open, start playback
+  startAudioPlayback();
 
   // Main audio loop
   while (true) {
-    // Check for messages from MP3 module
-    if (mp3.check()) {
-      const MD_YX5300::cbData *status = mp3.getStatus();
+    // Read lid switch state (updates isLidOpen)
+    checkLidSwitch();
 
-      // Check if track has ended
-      if (status->code == MD_YX5300::STS_FILE_END && audioPlayCount < 3) {
-        mp3.playTrack(1);
-        audioPlayCount++;
+    // Check lid switch state
+    if (!isLidOpen) {
+      // Lid closed - stop audio and wait
+      if (audioPlayCount > 0) {
+        resetAudioState();
+      }
 
-        Serial.print("[Core 0] Audio play count: ");
-        Serial.print(audioPlayCount);
-        Serial.println("/3");
+      // Wait for lid to reopen
+      while (!isLidOpen) {
+        checkLidSwitch();
+        vTaskDelay(10 / portTICK_PERIOD_MS);
+      }
+
+      // Lid reopened - restart playback
+      startAudioPlayback();
+    }
+
+    // Only check MP3 status if lid is open and we haven't finished 3 plays
+    if (isLidOpen && audioPlayCount < 3) {
+      // Check for messages from MP3 module
+      if (mp3.check()) {
+        const MD_YX5300::cbData *status = mp3.getStatus();
+
+        // Check if track has ended
+        if (status->code == MD_YX5300::STS_FILE_END && audioPlayCount < 3) {
+          mp3.playTrack(1);
+          audioPlayCount++;
+
+          Serial.print("[Core 0] Audio play count: ");
+          Serial.print(audioPlayCount);
+          Serial.println("/3");
+        }
       }
     }
 
@@ -290,13 +401,41 @@ void ledTask(void *parameter) {
   frontRing.begin();
 
   clearAllRings();
-  stepStartTime = millis();
+  Serial.println("[Core 1] LEDs initialized (waiting for lid open)");
 
-  Serial.println("[Core 1] LEDs initialized");
+  // Wait for lid to open before starting animation
+  while (!isLidOpen) {
+    checkLidSwitch();
+    vTaskDelay(10 / portTICK_PERIOD_MS);
+  }
+
+  // Lid is open, start animation
+  startLEDAnimation();
 
   // Main animation loop
   while (true) {
-    updateAnimation();
+    // Read lid switch state (updates isLidOpen)
+    checkLidSwitch();
+
+    // Check lid switch state
+    if (!isLidOpen) {
+      // Lid closed - stop animation and wait
+      resetLEDState();
+
+      // Wait for lid to reopen
+      while (!isLidOpen) {
+        checkLidSwitch();
+        vTaskDelay(10 / portTICK_PERIOD_MS);
+      }
+
+      // Lid reopened - restart animation
+      startLEDAnimation();
+    }
+
+    // Only update animation if lid is open
+    if (isLidOpen) {
+      updateAnimation();
+    }
 
     // FreeRTOS delay (allows task switching)
     vTaskDelay(10 / portTICK_PERIOD_MS);
@@ -314,6 +453,16 @@ void setup() {
   Serial.println("\n\n=================================");
   Serial.println("Gift Box Starting (Dual-Core)...");
   Serial.println("=================================");
+
+  // Configure lid switch pin
+  pinMode(LID_SWITCH_PIN, INPUT_PULLUP);
+  Serial.println("✓ Lid switch configured on GPIO 13");
+
+  // Read initial lid state (inverted logic: LOW = open)
+  isLidOpen = (digitalRead(LID_SWITCH_PIN) == LOW);
+
+  Serial.print("✓ Initial lid state: ");
+  Serial.println(isLidOpen ? "OPEN (playing)" : "CLOSED (stopped)");
 
   // Create audio task on Core 0
   xTaskCreatePinnedToCore(

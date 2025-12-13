@@ -7,8 +7,8 @@
     {
       "type": "wokwi-led-ring",
       "id": "ring1",
-      "top": -296.96,
-      "left": 20.39,
+      "top": -47.36,
+      "left": 269.99,
       "attrs": { "pixels": "16" }
     },
     {
@@ -21,8 +21,8 @@
     {
       "type": "wokwi-led-ring",
       "id": "ring3",
-      "top": -56.96,
-      "left": 433.19,
+      "top": -277.76,
+      "left": 29.99,
       "attrs": { "pixels": "16" }
     },
     {
@@ -31,7 +31,8 @@
       "top": 240.64,
       "left": 29.99,
       "attrs": { "pixels": "16" }
-    }
+    },
+    { "type": "wokwi-dip-switch-8", "id": "sw1", "top": -233.7, "left": -123.3, "attrs": {} }
   ],
   "connections": [
     [ "esp:TX", "$serialMonitor:RX", "", [] ],
@@ -47,7 +48,9 @@
     [ "ring2:DIN", "esp:14", "green", [ "v9.6", "h96", "v-57.6" ] ],
     [ "ring3:DIN", "esp:27", "green", [ "v28.8", "h-96", "v144" ] ],
     [ "ring1:DIN", "esp:26", "green", [ "v86.4", "h-326.4", "v-153.6" ] ],
-    [ "ring4:DIN", "esp:25", "green", [ "v28.8", "h-115.2", "v-201.6", "h9.6", "v-192" ] ]
+    [ "ring4:DIN", "esp:25", "green", [ "v28.8", "h-115.2", "v-201.6", "h9.6", "v-192" ] ],
+    [ "esp:GND.1", "sw1:1a", "black", [ "h-124.65", "v-220.8", "h-38.4" ] ],
+    [ "esp:13", "sw1:1b", "green", [ "h-115.05", "v-220.8", "h-96", "v9.6" ] ]
   ],
   "dependencies": {}
 }

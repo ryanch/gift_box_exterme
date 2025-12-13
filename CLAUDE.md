@@ -22,15 +22,18 @@ The project includes Wokwi simulation support configured in `wokwi.toml`. The si
 
 ## Hardware Architecture
 
-### GPIO Pin Assignments (from diagram.json)
-- **GPIO 25**: Front LED strip DIN (ring4)
-- **GPIO 26**: Right LED strip DIN (ring1)
-- **GPIO 27**: Back LED strip DIN (ring3)
-- **GPIO 14**: Left LED strip DIN (ring2)
-- **GPIO 32**: YX5300 audio module TX pin
-- **GPIO 33**: YX5300 audio module RX pin
+### GPIO Pin Assignments
+**LED Strips** (as defined in src/main.cpp):
+- **GPIO 14**: Left LED strip DIN
+- **GPIO 27**: Right LED strip DIN
+- **GPIO 26**: Back LED strip DIN
+- **GPIO 25**: Front LED strip DIN
 
-Each LED ring has 16 NeoPixel LEDs, all powered from ESP32 5V and GND pins.
+**Audio Module**:
+- **GPIO 32**: YX5300 RX pin (receives from ESP32 TX - Serial2 TX)
+- **GPIO 33**: YX5300 TX pin (sends to ESP32 RX - Serial2 RX)
+
+**LED Configuration**: Currently configured for 8 LEDs per ring (`LEDS_PER_RING = 8`), though hardware supports 16 LEDs per ring. The Wokwi simulation uses 16-LED rings, but code uses only 8.
 
 ### Dependencies
 From `platformio.ini`:
@@ -62,13 +65,37 @@ The program prioritizes audio playback first, then LED animations, both starting
 After Step 4, the animation returns to Step 1 and loops continuously.
 
 ### LED Index Convention
-Each of the 4 LED rings has 16 LEDs indexed 0-15. The code currently references LED indices 0-7 in the requirements, suggesting either 8-LED configuration or that only half of each 16-LED ring is used.
+Each of the 4 LED rings has LEDs indexed starting from 0. Currently configured for 8 LEDs (0-7) per ring via `LEDS_PER_RING = 8` constant in main.cpp.
 
-## Code Structure
+## Code Architecture
 
-The project follows standard PlatformIO/Arduino structure:
-- `src/main.cpp`: Main application code (currently contains boilerplate)
-- `include/`: Header files
-- `lib/`: Custom libraries
-- `.pio/`: Build output directory (generated)
+### Dual-Core FreeRTOS Design
+The application leverages ESP32's dual-core architecture using FreeRTOS tasks:
+
+**Core 0 (Protocol CPU)** - Audio Task:
+- Initializes Serial2 (9600 baud) for YX5300 MP3 module communication
+- Manages audio playback (plays track 1 three times)
+- Monitors MD_YX5300 status messages for track completion
+- Runs independently with 10ms task delay
+
+**Core 1 (Application CPU)** - LED Task:
+- Initializes all 4 NeoPixel LED rings
+- Executes the 4-step animation state machine
+- Continuously updates LED patterns based on animation step timing
+- Runs independently with 10ms task delay
+
+**Main Loop**: Empty except for 1-second watchdog delay; FreeRTOS scheduler handles all execution.
+
+### Animation State Machine
+The LED animation is managed via an `AnimationStep` enum with timing-driven state transitions:
+- Each step tracks elapsed time since step start (`stepStartTime`)
+- Step-specific update functions handle pattern rendering
+- Automatic transitions occur when step duration completes
+- Steps loop indefinitely: STEP1 → STEP2 → STEP3 → STEP4 → STEP1
+
+### File Structure
+- `src/main.cpp`: Complete application implementation (audio + LED control)
 - `platformio.ini`: Project configuration and dependencies
+- `diagram.json`: Wokwi hardware simulation wiring diagram
+- `wokwi.toml`: Wokwi simulator configuration pointing to compiled firmware
+- `test/README.md`: Original animation requirements specification
